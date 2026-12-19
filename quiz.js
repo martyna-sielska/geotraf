@@ -16,6 +16,13 @@
     wrong: "#f44336",
   };
 
+  const panel = window.createPanel({
+    start: restart,
+    reveal: () => giveUp(""),
+    submit: checkTyped,
+    resize: () => map.invalidateSize({ animate: false }),
+  });
+
   const map = L.map("map", { zoomSnap: 0.25, zoomDelta: 0.5, maxZoom: 9, attributionControl: false });
   L.control.attribution({ prefix: "Leaflet" }).addAttribution("Natural Earth").addTo(map);
 
@@ -34,7 +41,6 @@
   let active = [];
   let queue = [];
   let index = 0;
-  let firstTry = 0;
   let missed = false;
   let locked = false;
   let round = 0; // unieważnia opóźnione akcje po restarcie
@@ -140,10 +146,6 @@
     if (done) item.group.bindTooltip(item.feature.name, { sticky: true });
   }
 
-  function setFeedback(text) {
-    $("feedback").textContent = text;
-  }
-
   function shuffle(array) {
     const copy = array.slice();
     for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -153,88 +155,94 @@
     return copy;
   }
 
-  const isOver = () => index >= queue.length;
+  const isBlocked = () => locked || panel.isOver();
   const describe = (f) => (f.info ? `${f.name} (${f.info})` : f.name);
 
+  function drawRegion() {
+    active = quiz.features.filter((f) => region === ALL || f.region === region);
+    for (const item of items.values()) paint(item, "default");
+  }
+
   function restart() {
+    const before = region;
+    mode = quiz.modes.find((m) => m.label === $("mode").value);
+    region = $("region").value || ALL;
     round += 1;
     locked = false;
-    active = quiz.features.filter((f) => region === ALL || f.region === region);
+    drawRegion();
     queue = shuffle(active);
     index = 0;
-    firstTry = 0;
-    for (const item of items.values()) paint(item, "default");
-    setFeedback("");
     ask();
+    if (region !== before) fitRegion();
   }
 
   function fitRegion() {
+    panel.layout();
     map.fitBounds((quiz.regions && quiz.regions[region]) || quiz.bounds, { animate: false });
   }
 
   function ask() {
     missed = false;
-    const over = isOver();
     const target = queue[index];
-
-    $("progress").textContent = `${index}/${queue.length}`;
-    $("score").textContent = `Za pierwszym razem: ${firstTry}`;
-    $("reveal").disabled = over;
-    $("answerForm").hidden = over || mode.kind !== "type";
-    $("choices").hidden = over || mode.kind !== "choice";
-    $("flag").hidden = over || mode.show !== "flag";
-    $("promptLabel").textContent = over ? "" : mode.prompt;
-    $("currentName").textContent = over ? "Koniec!" : mode.kind === "find" && mode.show !== "flag" ? target[mode.show] : "";
-
-    if (over) {
-      setFeedback(`Wynik: ${firstTry} z ${queue.length} za pierwszym razem. Kliknij Restart, żeby zagrać jeszcze raz.`);
-      updateHeight();
+    if (!target) {
+      panel.ask({ done: index, total: queue.length, label: "", name: "Koniec!" });
+      panel.end({ won: true });
       return;
     }
-    if (mode.show === "flag") $("flag").src = target.flag;
+    const flag = mode.show === "flag";
+    panel.ask({
+      done: index,
+      total: queue.length,
+      label: mode.prompt,
+      name: mode.kind === "find" && !flag ? target[mode.show] : "",
+      flag: flag && target.flag,
+      input: mode.kind,
+    });
     if (mode.highlight) {
       const item = items.get(target.id);
       paint(item, "selected");
       showOnMap(item);
     }
-    if (mode.kind === "type") {
-      $("answerInput").value = "";
-      $("answerInput").focus({ preventScroll: true });
-    }
-    updateHeight();
   }
 
   function succeed() {
     const target = queue[index];
     paint(items.get(target.id), missed ? "late" : "correct");
-    if (!missed) firstTry += 1;
+    if (!missed) panel.scoreFirstTry();
     index += 1;
-    setFeedback(`Dobrze! ${describe(target)}`);
+    panel.say(`Dobrze! ${describe(target)}`, "good");
     ask();
   }
 
-  function fail(item, text) {
+  // Zapisuje pomyłkę; gdy limit jest przekroczony, pokazuje odpowiedź i kończy grę.
+  function countMistake(text) {
     missed = true;
-    setFeedback(text);
-    const before = item.state;
+    if (panel.mistake(queue[index].name)) {
+      showAnswer(text);
+      panel.end({ won: false, delay: 2500 });
+      return true;
+    }
+    panel.say(text, "bad");
+    return false;
+  }
+
+  function flashWrong(item) {
     const current = round;
-    const at = index;
     paint(item, "wrong");
     window.setTimeout(() => {
-      if (round === current && item.state === "wrong") {
-        paint(item, before === "selected" && index !== at ? "default" : before);
-      }
+      if (round === current && item.state === "wrong") paint(item, "default");
     }, 600);
   }
 
   function onClick(item) {
-    if (locked || isOver() || mode.kind !== "find" || !active.includes(item.feature)) return;
+    if (isBlocked() || mode.kind !== "find" || !active.includes(item.feature)) return;
     const target = queue[index];
     const twins = target.twins || [];
     if (item.feature.id === target.id || twins.includes(item.feature.id)) {
       succeed();
     } else if (item.state === "default") {
-      fail(item, `Nie, to ${item.feature.name}. Szukaj dalej.`);
+      flashWrong(item);
+      countMistake(`Nie, to ${item.feature.name}.`);
     }
   }
 
@@ -263,42 +271,41 @@
     return out.map(normalize);
   }
 
-  $("answerForm").addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (locked || isOver()) return;
-    const typed = normalize($("answerInput").value);
-    if (!typed) return setFeedback("Wpisz odpowiedź.");
-    if (accepted(queue[index]).includes(typed)) return succeed();
-    missed = true;
-    setFeedback("Nie, spróbuj jeszcze raz.");
-    $("answerInput").select();
-  });
+  function checkTyped(text) {
+    if (isBlocked()) return;
+    if (accepted(queue[index]).includes(normalize(text))) succeed();
+    else if (!countMistake("Nie, spróbuj jeszcze raz.")) $("answerInput").select();
+  }
 
   for (const choice of quiz.choices || []) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = choice.label;
     button.addEventListener("click", () => {
-      if (locked || isOver()) return;
+      if (isBlocked()) return;
       // Są tylko dwie możliwości, więc po błędzie od razu pokazujemy odpowiedź.
       if (queue[index].kind === choice.value) succeed();
-      else reveal("Nie. ");
+      else giveUp("Nie.");
     });
     $("choices").append(button);
   }
 
-  function reveal(prefix) {
-    if (locked || isOver()) return;
+  function showAnswer(prefix) {
     locked = true;
-    missed = true;
     const target = queue[index];
     const item = items.get(target.id);
-    const current = round;
     paint(item, "selected");
     showOnMap(item);
     const answer = mode.answer === "capital" ? `${target.name}: ${target.capital}` : describe(target);
-    const extra = mode.kind === "choice" ? `, prąd ${target.kind}` : "";
-    setFeedback(`${prefix}Odpowiedź: ${answer}${extra}`);
+    panel.say(`${prefix} Odpowiedź: ${answer}`.trim(), "bad");
+  }
+
+  // Pokazuje odpowiedź i po chwili przechodzi do następnego pytania.
+  function giveUp(prefix) {
+    if (isBlocked() || countMistake(prefix)) return;
+    showAnswer(prefix);
+    const item = items.get(queue[index].id);
+    const current = round;
     window.setTimeout(() => {
       if (round !== current) return;
       locked = false;
@@ -308,40 +315,18 @@
     }, 2000);
   }
 
-  function fillSelect(id, options, onChange) {
+  function fillSelect(id, options) {
     const select = $(id);
     select.parentElement.hidden = options.length < 2;
     for (const label of options) select.add(new Option(label, label));
-    select.addEventListener("change", () => onChange(select.value));
-    return select;
   }
 
-  fillSelect("mode", quiz.modes.map((m) => m.label), (label) => {
-    mode = quiz.modes.find((m) => m.label === label);
-    restart();
-  });
-  fillSelect("region", quiz.regions ? [ALL, ...Object.keys(quiz.regions)] : [], (value) => {
-    region = value;
-    restart();
-    fitRegion();
-  }).value = region;
-
-  $("reset").addEventListener("click", restart);
-  $("reveal").addEventListener("click", () => reveal(""));
-
-  let height = 0;
-  function updateHeight() {
-    const h = Math.ceil(document.querySelector(".topbar").getBoundingClientRect().height);
-    if (h === height) return;
-    height = h;
-    document.documentElement.style.setProperty("--topbar-h", `${h}px`);
-    map.invalidateSize({ animate: false });
-  }
-  window.addEventListener("resize", updateHeight);
-  $("flag").addEventListener("load", updateHeight);
+  fillSelect("mode", quiz.modes.map((m) => m.label));
+  fillSelect("region", quiz.regions ? [ALL, ...Object.keys(quiz.regions)] : []);
+  if (quiz.regions) $("region").value = region;
 
   map.fitBounds(quiz.bounds, { animate: false });
-  restart();
+  drawRegion();
   fitRegion();
   map.setMinZoom(Math.min(map.getBoundsZoom(quiz.bounds), map.getZoom()) - 0.5);
   map.setMaxBounds(L.latLngBounds(quiz.bounds).pad(0.4));

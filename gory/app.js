@@ -253,30 +253,15 @@ const FEATURES = TYPE ? ALL_FEATURES.filter((f) => f.kind === TYPE.kind) : ALL_F
 if (TYPE) {
   document.title = `Quiz: ${TYPE.title} – Geotraf`;
   document.querySelector("h1").textContent = `Quiz: ${TYPE.title}`;
-  document.querySelector(".topbar__subtitle").textContent = TYPE.hint;
+  document.querySelector(".topbar p").textContent = TYPE.hint;
 }
 
-const els = {
-  currentName: document.getElementById("currentName"),
-  promptRow: document.getElementById("promptRow"),
-  promptLabel: document.getElementById("promptLabel"),
-  progress: document.getElementById("progress"),
-  score: document.getElementById("score"),
-  feedback: document.getElementById("feedback"),
-  resetBtn: document.getElementById("resetBtn"),
-  fullscreenBtn: document.getElementById("fullscreenBtn"),
-  modeBtn: document.getElementById("modeBtn"),
-  answerForm: document.getElementById("answerForm"),
-  answerInput: document.getElementById("answerInput"),
-  answerBtn: document.getElementById("answerBtn"),
-};
-
-if (window.location && window.location.protocol === "file:") {
-  // Przy file:// część serwerów kafelków blokuje dostęp (brak nagłówka Referer).
-  // Quiz działa, ale podkład mapy może się nie ładować.
-  // Najpewniej uruchomić przez lokalny serwer HTTP.
-  els.feedback.textContent = "Wskazówka: uruchom stronę przez http://localhost (np. python -m http.server), żeby uniknąć blokad kafelków mapy.";
-}
+const panel = window.createPanel({
+  start: resetQuiz,
+  reveal: revealAnswer,
+  submit: submitTypedAnswer,
+  resize: () => map.invalidateSize({ animate: false }),
+});
 
 function shuffle(array) {
   const copy = array.slice();
@@ -353,12 +338,12 @@ function attachTileErrorHandling(layer) {
     // Szybka reakcja: przy blokadach zwykle sypie się od razu wiele kafelków.
     if (tileErrorCount < 2) {
       const src = TILE_SOURCES[tileSourceIndex];
-      setFeedback(`Mapa nie ładuje kafelków (${src.id}). Jeśli masz VPN/AdBlock — wyłącz dla tej strony albo użyj innego podkładu (włączę automatycznie).`);
+      panel.say(`Mapa nie ładuje kafelków (${src.id}). Jeśli masz VPN/AdBlock — wyłącz dla tej strony albo użyj innego podkładu (włączę automatycznie).`);
       return;
     }
 
     if (tileSourceIndex >= TILE_SOURCES.length - 1) {
-      setFeedback("Nie udało się pobrać kafelków mapy (blokada/VPN/AdBlock). Wyłącz VPN/AdBlock dla tej strony i odśwież (Ctrl+F5). ");
+      panel.say("Nie udało się pobrać kafelków mapy (blokada/VPN/AdBlock). Wyłącz VPN/AdBlock dla tej strony i odśwież (Ctrl+F5). ");
       return;
     }
 
@@ -367,7 +352,7 @@ function attachTileErrorHandling(layer) {
     tileLoadCount = 0;
 
     const next = TILE_SOURCES[tileSourceIndex];
-    setFeedback("Podkład mapy przełączony (problemy z dostępem do kafelków). Kontynuuj quiz.");
+    panel.say("Podkład mapy przełączony (problemy z dostępem do kafelków). Kontynuuj quiz.");
 
     layer.removeFrom(map);
     const nextLayer = L.tileLayer(next.url, {
@@ -395,27 +380,31 @@ attachTileErrorHandling(tileLayer);
 window.setTimeout(() => {
   if (tileLoadCount > 0) return;
   const src = TILE_SOURCES[tileSourceIndex];
-  setFeedback(`Mapa jest pusta, bo kafelki się nie ładują (${src.id}). Najczęściej to VPN/AdBlock/filtr prywatności. Spróbuj wyłączyć je dla tej strony i odświeżyć Ctrl+F5.`);
+  panel.say(`Mapa jest pusta, bo kafelki się nie ładują (${src.id}). Najczęściej to VPN/AdBlock/filtr prywatności. Spróbuj wyłączyć je dla tej strony i odświeżyć Ctrl+F5.`);
 }, 1800);
 
 const DEFAULT_LINE_STYLE = { color: "#5f739c", weight: 5, opacity: 0.78, lineCap: "round" };
 const CORRECT_LINE_STYLE = { color: "#4caf50", weight: 6, opacity: 0.9, lineCap: "round" };
 const WRONG_LINE_STYLE = { color: "#f44336", weight: 6, opacity: 0.9, lineCap: "round" };
-const SELECTED_LINE_STYLE = { ...DEFAULT_LINE_STYLE, weight: 7, opacity: 0.95 };
+const SELECTED_LINE_STYLE = { color: "#2563eb", weight: 8, opacity: 1, lineCap: "round" };
 
-const layersById = new Map();
-const solvedIds = new Set();
-
-const MODES = {
-  clickName: "clickName", // nazwa -> klik na mapie
-  typeName: "typeName", // klik na mapie -> wpis nazwy
+const LINE_STYLES = {
+  default: DEFAULT_LINE_STYLE,
+  selected: SELECTED_LINE_STYLE,
+  correct: CORRECT_LINE_STYLE,
+  wrong: WRONG_LINE_STYLE,
 };
 
-let mode = MODES.clickName;
-let selectedId = null;
-let typeQueue = [];
-let typeIndex = 0;
-let currentTypeTargetId = null;
+const layersById = new Map();
+const flashing = new Set(); // obiekty migające na czerwono
+const solvedIds = new Set();
+
+let typing = false; // tryb wpisywania nazwy zamiast klikania
+let queue = [];
+let index = 0;
+let missed = false;
+let locked = false;
+let round = 0; // unieważnia opóźnione akcje po restarcie
 
 function normalizeText(text) {
   return String(text ?? "")
@@ -444,8 +433,6 @@ function acceptedAnswersFor(feature) {
   }
   return set;
 }
-
-const featureById = new Map(FEATURES.map((f) => [f.id, f]));
 
 for (const f of FEATURES) {
   if (f.kind === "volcano") {
@@ -484,259 +471,123 @@ try {
   // brak
 }
 
-let queue = [];
-let currentIndex = 0;
-let score = 0;
-
-function setFeedback(text) {
-  els.feedback.textContent = text;
-}
-
-function updateTopbarHeightVar() {
-  const topbar = document.querySelector(".topbar");
-  if (!topbar) return;
-  const h = Math.max(80, Math.ceil(topbar.getBoundingClientRect().height));
-  document.documentElement.style.setProperty("--topbar-h", `${h}px`);
-  window.setTimeout(() => map.invalidateSize(), 0);
-}
-
-function updateUI() {
-  const total = FEATURES.length;
-  const solved = solvedIds.size;
-
-  // Zawsze ustawiaj widoczność elementów zależnie od trybu.
-  if (els.answerForm) els.answerForm.hidden = mode !== MODES.typeName;
-  if (els.promptRow) els.promptRow.hidden = mode !== MODES.clickName;
-
-  if (mode === MODES.clickName) {
-    const done = currentIndex;
-    els.progress.textContent = `${done}/${queue.length}`;
-    els.score.textContent = `Punkty: ${score}`;
-
-    els.promptLabel.textContent = "Kliknij na mapie:";
-    els.currentName.textContent = currentIndex >= queue.length ? "Koniec!" : queue[currentIndex].name;
-    return;
-  }
-
-  // typeName
-  els.progress.textContent = `${solved}/${total}`;
-  els.score.textContent = `Punkty: ${solved}`;
-  els.currentName.textContent = solved >= total ? "Koniec!" : "—";
-}
-
-function clearSelection() {
-  if (!selectedId) return;
-  const layer = layersById.get(selectedId);
-  if (layer) {
-    if (layer instanceof L.Marker) {
-      layer.setIcon(icons.default);
-    } else {
-      layer.setStyle(DEFAULT_LINE_STYLE);
-    }
-  }
-  selectedId = null;
-}
-
-function applySelection(id) {
-  clearSelection();
-  selectedId = id;
+function paint(id, variant) {
   const layer = layersById.get(id);
-  if (!layer) return;
-  if (layer instanceof L.Marker) {
-    layer.setIcon(icons.selected);
-  } else {
-    layer.setStyle(SELECTED_LINE_STYLE);
-  }
+  if (layer instanceof L.Marker) layer.setIcon(icons[variant]);
+  else layer.setStyle(LINE_STYLES[variant]);
 }
 
 function resetQuiz() {
+  typing = document.getElementById("mode").value === "type";
+  round += 1;
   queue = shuffle(FEATURES);
-  currentIndex = 0;
-  score = 0;
-  setFeedback("");
+  index = 0;
+  locked = false;
   solvedIds.clear();
-  clearSelection();
-  if (els.answerInput) els.answerInput.value = "";
-
-  // kolejka dla trybu wpisywania
-  typeQueue = shuffle(FEATURES);
-  typeIndex = 0;
-  currentTypeTargetId = null;
-
-  for (const [id, layer] of layersById) {
-    layer.off("click");
-    layer.on("click", () => onLayerClick(id));
-
-    if (layer instanceof L.Marker) {
-      layer.setIcon(icons.default);
-    } else {
-      layer.setStyle(DEFAULT_LINE_STYLE);
-    }
-  }
-
-  if (mode === MODES.typeName) {
-    pickNextTypeTarget();
-  }
-
-  updateUI();
-  updateTopbarHeightVar();
+  flashing.clear();
+  for (const id of layersById.keys()) paint(id, "default");
+  ask();
 }
 
-function pickNextTypeTarget() {
-  if (mode !== MODES.typeName) return;
-  if (solvedIds.size >= FEATURES.length) {
-    currentTypeTargetId = null;
-    clearSelection();
-    setFeedback("Koniec! Wszystkie obiekty odgadnięte.");
-    updateUI();
+function ask() {
+  missed = false;
+  const target = queue[index];
+  if (!target) {
+    panel.ask({ done: index, total: queue.length, label: "", name: "Koniec!" });
+    panel.end({ won: true });
     return;
   }
+  panel.ask({
+    done: index,
+    total: queue.length,
+    label: typing ? "Jak nazywa się podświetlony obiekt?" : "Kliknij na mapie:",
+    name: typing ? "" : target.name,
+    input: typing ? "type" : "",
+  });
+  if (typing) highlight(target);
+}
 
-  // znajdź następny nieodgadnięty
-  while (typeIndex < typeQueue.length && solvedIds.has(typeQueue[typeIndex].id)) {
-    typeIndex += 1;
-  }
-  if (typeIndex >= typeQueue.length) {
-    typeQueue = shuffle(FEATURES);
-    typeIndex = 0;
-    return pickNextTypeTarget();
-  }
+function highlight(target) {
+  paint(target.id, "selected");
+  const center = target.kind === "volcano"
+    ? L.latLng(target.lat, target.lng)
+    : L.latLngBounds(target.latlngs).getCenter();
+  if (!map.getBounds().contains(center)) map.panTo(center);
+}
 
-  currentTypeTargetId = typeQueue[typeIndex].id;
-  typeIndex += 1;
-  applySelection(currentTypeTargetId);
-  setFeedback("Wpisz nazwę podświetlonego obiektu.");
-  updateUI();
-  if (els.answerInput) {
-    els.answerInput.focus();
-    els.answerInput.select();
+function next() {
+  const target = queue[index];
+  solvedIds.add(target.id);
+  paint(target.id, "correct");
+  index += 1;
+  ask();
+}
+
+function succeed() {
+  if (!missed) panel.scoreFirstTry();
+  panel.say(`Dobrze! ${queue[index].name}`, "good");
+  next();
+}
+
+function showAnswer(prefix) {
+  locked = true;
+  highlight(queue[index]);
+  panel.say(`${prefix} Odpowiedź: ${queue[index].name}`.trim(), "bad");
+}
+
+// Zapisuje pomyłkę; gdy limit jest przekroczony, pokazuje odpowiedź i kończy grę.
+function countMistake(text) {
+  missed = true;
+  if (panel.mistake(queue[index].name)) {
+    showAnswer(text);
+    panel.end({ won: false, delay: 2500 });
+    return true;
   }
+  panel.say(text, "bad");
+  return false;
 }
 
 function onLayerClick(id) {
-  if (mode === MODES.typeName) {
-    // W tym trybie obiekt jest wybierany automatycznie.
-    setFeedback("W tym trybie nie trzeba klikać — wpisz nazwę podświetlonego obiektu.");
+  if (locked || panel.isOver() || solvedIds.has(id)) return;
+  if (typing) {
+    panel.say("W tym trybie wpisz nazwę podświetlonego obiektu.");
     return;
   }
-
-  if (currentIndex >= queue.length) return;
-
-  const target = queue[currentIndex];
-
-  if (id === target.id) {
-    solvedIds.add(id);
-    const layer = layersById.get(id);
-    if (layer) {
-      if (layer instanceof L.Marker) {
-        layer.setIcon(icons.correct);
-      } else {
-        layer.setStyle(CORRECT_LINE_STYLE);
-      }
-      layer.off("click");
-    }
-
-    score += 1;
-    currentIndex += 1;
-    setFeedback("Dobrze!");
-    updateUI();
+  if (id === queue[index].id) {
+    succeed();
     return;
   }
+  if (flashing.has(id)) return; // drugie kliknięcie w to samo to nie nowa pomyłka
 
-  const layer = layersById.get(id);
-  if (layer) {
-    if (layer instanceof L.Marker) {
-      layer.setIcon(icons.wrong);
-      window.setTimeout(() => {
-        if (!solvedIds.has(id)) layer.setIcon(icons.default);
-      }, 450);
-    } else {
-      layer.setStyle(WRONG_LINE_STYLE);
-      window.setTimeout(() => {
-        if (!solvedIds.has(id)) layer.setStyle(DEFAULT_LINE_STYLE);
-      }, 450);
-    }
-  }
-
-  setFeedback("Nie, spróbuj jeszcze raz.");
+  const current = round;
+  flashing.add(id);
+  paint(id, "wrong");
+  window.setTimeout(() => {
+    if (round !== current) return;
+    flashing.delete(id);
+    // W międzyczasie obiekt mógł zostać odgadnięty albo pokazany jako odpowiedź.
+    const shown = locked && queue[index].id === id;
+    if (!solvedIds.has(id) && !shown) paint(id, "default");
+  }, 600);
+  countMistake(`Nie, to ${FEATURES.find((f) => f.id === id).name}.`);
 }
 
-function submitTypedAnswer() {
-  if (mode !== MODES.typeName) return;
-  if (!currentTypeTargetId) {
-    setFeedback("Nie ma aktywnego obiektu — kliknij Restart.");
-    return;
+function submitTypedAnswer(text) {
+  if (locked || panel.isOver()) return;
+  if (acceptedAnswersFor(queue[index]).has(normalizeText(text))) {
+    succeed();
+  } else if (!countMistake("Nie, spróbuj jeszcze raz (sprawdź pisownię).")) {
+    document.getElementById("answerInput").select();
   }
-  const feature = featureById.get(currentTypeTargetId);
-  if (!feature) return;
-
-  const typed = normalizeText(els.answerInput ? els.answerInput.value : "");
-  if (!typed) {
-    setFeedback("Wpisz nazwę w polu tekstowym.");
-    return;
-  }
-
-  const accepted = acceptedAnswersFor(feature);
-  if (accepted.has(typed)) {
-    solvedIds.add(currentTypeTargetId);
-    const layer = layersById.get(currentTypeTargetId);
-    if (layer) {
-      if (layer instanceof L.Marker) {
-        layer.setIcon(icons.correct);
-      } else {
-        layer.setStyle(CORRECT_LINE_STYLE);
-      }
-      layer.off("click");
-    }
-    selectedId = null;
-    currentTypeTargetId = null;
-    if (els.answerInput) els.answerInput.value = "";
-    setFeedback("Dobrze!");
-    pickNextTypeTarget();
-    return;
-  }
-
-  // Krótkie mignięcie na czerwono i powrót do podświetlenia
-  const layer = layersById.get(currentTypeTargetId);
-  if (layer) {
-    if (layer instanceof L.Marker) {
-      layer.setIcon(icons.wrong);
-      window.setTimeout(() => {
-        if (!solvedIds.has(currentTypeTargetId)) layer.setIcon(icons.selected);
-      }, 450);
-    } else {
-      layer.setStyle(WRONG_LINE_STYLE);
-      window.setTimeout(() => {
-        if (!solvedIds.has(currentTypeTargetId)) layer.setStyle(SELECTED_LINE_STYLE);
-      }, 450);
-    }
-  }
-
-  setFeedback("Nie — spróbuj jeszcze raz (albo sprawdź pisownię).");
 }
 
-function toggleMode() {
-  mode = mode === MODES.clickName ? MODES.typeName : MODES.clickName;
-  els.modeBtn.setAttribute("aria-pressed", String(mode === MODES.typeName));
-  els.modeBtn.textContent = mode === MODES.typeName ? "Tryb: Wpisuj nazwę" : "Tryb: Klikaj na mapie";
-  resetQuiz();
+function revealAnswer() {
+  if (locked || panel.isOver() || countMistake("")) return;
+  showAnswer("");
+  const current = round;
+  window.setTimeout(() => {
+    if (round !== current) return;
+    locked = false;
+    next();
+  }, 2000);
 }
-
-function toggleFullscreen() {
-  const isOn = document.body.classList.toggle("fullscreen");
-  els.fullscreenBtn.setAttribute("aria-pressed", String(isOn));
-  els.fullscreenBtn.textContent = isOn ? "Zamknij powiększenie" : "Powiększ mapę";
-  updateTopbarHeightVar();
-}
-
-els.resetBtn.addEventListener("click", resetQuiz);
-els.fullscreenBtn.addEventListener("click", toggleFullscreen);
-els.modeBtn.addEventListener("click", toggleMode);
-els.answerForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  submitTypedAnswer();
-});
-
-resetQuiz();
-updateTopbarHeightVar();
-window.addEventListener("resize", updateTopbarHeightVar);

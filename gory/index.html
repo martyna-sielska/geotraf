@@ -8,7 +8,7 @@
 
     <link rel="stylesheet" href="../vendor/leaflet/leaflet.css?v=20260412" />
 
-    <link rel="stylesheet" href="../style.css?v=4" />
+    <link rel="stylesheet" href="../style.css?v=8" />
     <link rel="stylesheet" href="../search.css?v=2" />
   </head>
   <body>
@@ -18,36 +18,15 @@
     </nav>
 
     <header class="topbar">
-      <div class="topbar__title">
-        <h1>Quiz: góry i wulkany</h1>
-        <p class="topbar__subtitle">Kliknij punkt na mapie pasujący do nazwy.</p>
-      </div>
-
-      <div class="topbar__controls">
-        <button id="resetBtn" type="button">Restart</button>
-        <button id="modeBtn" type="button" aria-pressed="false">Tryb: Klikaj na mapie</button>
-        <button id="fullscreenBtn" type="button" aria-pressed="false">Powiększ mapę</button>
-      </div>
-
-      <div class="topbar__status">
-        <div id="promptRow" class="prompt">
-          <span id="promptLabel" class="prompt__label">Kliknij na mapie:</span>
-          <strong id="currentName">—</strong>
-        </div>
-
-        <form id="answerForm" class="answer" autocomplete="off" hidden>
-          <label class="answer__label" for="answerInput">Wpisz nazwę:</label>
-          <input id="answerInput" class="answer__input" type="text" inputmode="text" />
-          <button id="answerBtn" type="submit">Sprawdź</button>
-        </form>
-
-        <div class="meta">
-          <span id="progress">0/0</span>
-          <span class="meta__sep">•</span>
-          <span id="score">Punkty: 0</span>
-          <span class="meta__sep">•</span>
-          <span id="feedback" aria-live="polite"></span>
-        </div>
+      <h1>Quiz: góry i wulkany</h1>
+      <p>Kliknij punkt na mapie pasujący do nazwy.</p>
+      <div id="options" class="options">
+        <label>Tryb
+          <select id="mode">
+            <option value="find">Znajdź na mapie</option>
+            <option value="type">Wpisz nazwę</option>
+          </select>
+        </label>
       </div>
     </header>
 
@@ -56,7 +35,8 @@
     </main>
 
     <script src="../search.js?v=1"></script>
+    <script src="../panel.js?v=2"></script>
     <script src="../vendor/leaflet/leaflet.js?v=20260412"></script>
-    <script src="./app.js?v=3"></script>
+    <script src="./app.js?v=4"></script>
   </body>
 </html>

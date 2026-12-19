@@ -15,16 +15,18 @@ const data = (window.HYDRO_DATA || [])
 if (type) {
   document.title = `Quiz: ${type[1]} – Geotraf`;
   document.querySelector("h1").textContent = `Quiz: ${type[1]}`;
-  document.querySelector(".filters").hidden = true;
+  document.getElementById("options").hidden = true;
 }
-const questionEl = document.getElementById("question");
-const scoreEl = document.getElementById("score");
-const feedbackEl = document.getElementById("feedback");
-const revealBtn = document.getElementById("reveal");
-const resetBtn = document.getElementById("reset");
 const filterInputs = Array.from(document.querySelectorAll("input[name=kindFilter]"));
 
+const panel = window.createPanel({
+  start: startGame,
+  reveal: revealAnswer,
+  resize: () => map.invalidateSize({ animate: false })
+});
+
 const map = L.map("map", {
+  doubleClickZoom: false, // podwójne kliknięcie liczyłoby się jako dwie odpowiedzi
   worldCopyJump: true,
   minZoom: 2,
   maxZoom: 8
@@ -51,38 +53,24 @@ function addTiles(index) {
       layer.remove();
       addTiles(index + 1);
     } else {
-      feedbackEl.textContent = "Nie udało się pobrać mapy. Sprawdź internet albo wyłącz VPN/AdBlock.";
+      panel.say("Nie udało się pobrać mapy. Sprawdź internet albo wyłącz VPN/AdBlock.");
     }
   });
 }
 
 addTiles(window.location.protocol === "file:" ? 1 : 0);
 
-function updateTopbarHeight() {
-  const h = Math.ceil(document.querySelector(".topbar").getBoundingClientRect().height);
-  document.documentElement.style.setProperty("--topbar-h", `${h}px`);
-  map.invalidateSize();
-}
-window.addEventListener("resize", updateTopbarHeight);
-
 let current = null;
-let score = 0;
-let total = 0;
+let queue = [];
+let index = 0;
+let missed = false;
+let shown = false; // odpowiedź na to pytanie jest już widoczna
 let revealLayer = null;
 let isLocked = false;
+let round = 0; // unieważnia opóźnione akcje po restarcie
 const allLayer = L.layerGroup().addTo(map);
 const baseLayers = new Map();
 let activeData = data.slice();
-let lastSelectedKinds = new Set(activeData.map((item) => item.kind));
-
-function setQuestion(item) {
-  current = item;
-  questionEl.textContent = item.name;
-}
-
-function updateScore() {
-  scoreEl.textContent = `${score} / ${total}`;
-}
 
 function shuffle(array) {
   const copy = array.slice();
@@ -93,21 +81,18 @@ function shuffle(array) {
   return copy;
 }
 
-let queue = shuffle(activeData);
-
-function nextQuestion() {
-  if (queue.length === 0) {
-    queue = shuffle(activeData);
-  }
-  const next = queue.pop();
-  if (!next) {
-    current = null;
-    questionEl.textContent = "Brak pytań";
-    return;
-  }
-  setQuestion(next);
-  feedbackEl.textContent = "";
+function ask() {
+  current = queue[index] || null;
+  missed = false;
+  shown = false;
   clearReveal();
+  panel.ask({
+    done: index,
+    total: queue.length,
+    label: current ? "Kliknij na mapie:" : "",
+    name: current ? current.name : "Koniec!"
+  });
+  if (!current) panel.end({ won: true });
 }
 
 function clearReveal() {
@@ -245,15 +230,7 @@ function isCorrect(item, latlng) {
   return dist <= item.radiusKm;
 }
 
-function handleAnswer(latlng) {
-  if (!current || isLocked) return;
-  const ok = isCorrect(current, latlng);
-  total += 1;
-  if (ok) score += 1;
-  updateScore();
-  feedbackEl.textContent = ok ? "Dobrze!" : "Nie, spróbuj jeszcze raz.";
-
-  const color = ok ? "#4caf50" : "#f44336";
+function showCurrent(color) {
   clearReveal();
   revealLayer = drawItem(current, {
     color,
@@ -268,79 +245,68 @@ function handleAnswer(latlng) {
     sourceOpacity: 0.9
   }).addTo(map);
   // Nie zmieniamy automatycznie powiekszenia mapy.
-
-  if (ok) {
-    const baseLayer = baseLayers.get(current.id);
-    if (baseLayer) {
-      allLayer.removeLayer(baseLayer);
-      baseLayers.delete(current.id);
-    }
-  }
-
-  if (ok) {
-    isLocked = true;
-    window.setTimeout(() => {
-      isLocked = false;
-      nextQuestion();
-    }, 1300);
-  }
 }
 
-map.on("click", (event) => handleAnswer(event.latlng));
-revealBtn.addEventListener("click", () => {
-  if (!current) return;
-  clearReveal();
-  revealLayer = drawItem(current, {
-    color: "#2563eb",
-    fillColor: "#2563eb",
-    weight: 4.5,
-    opacity: 0.9,
-    fillOpacity: 0.2,
-    dashArray: null,
-    interactive: false,
-    smoothFactor: 1.1,
-    sourceRadius: 6,
-    sourceOpacity: 0.9
-  }).addTo(map);
-  // Nie zmieniamy automatycznie powiekszenia mapy.
-});
-resetBtn.addEventListener("click", () => {
-  score = 0;
-  total = 0;
-  updateScore();
-  queue = shuffle(activeData);
-  addAllItems(activeData);
-  nextQuestion();
-});
+// Zapisuje pomyłkę i pokazuje właściwe miejsce; po przekroczeniu limitu kończy grę.
+function countMistake(color, text) {
+  missed = true;
+  shown = true;
+  showCurrent(color);
+  if (panel.mistake(current.name)) panel.end({ won: false, delay: 2500 });
+  panel.say(text, "bad");
+}
 
-function applyFilters() {
-  const selected = new Set(
-    filterInputs.filter((input) => input.checked).map((input) => input.value)
-  );
+function handleAnswer(latlng) {
+  if (!current || isLocked || panel.isOver()) return;
 
-  if (selected.size === 0) {
-    filterInputs.forEach((input) => {
-      input.checked = lastSelectedKinds.has(input.value);
-    });
+  if (!isCorrect(current, latlng)) {
+    // Kliknięcie w puste miejsce to nie odpowiedź, więc nie jest pomyłką.
+    if (activeData.some((item) => baseLayers.has(item.id) && isCorrect(item, latlng))) {
+      countMistake("#f44336", "Nie. Właściwe miejsce jest zaznaczone na czerwono.");
+    } else {
+      panel.say("Tu nic nie ma. Kliknij zaznaczony obiekt.");
+    }
     return;
   }
 
-  lastSelectedKinds = selected;
-  activeData = data.filter((item) => selected.has(item.kind));
-  score = 0;
-  total = 0;
-  updateScore();
-  clearReveal();
-  queue = shuffle(activeData);
-  addAllItems(activeData);
-  nextQuestion();
+  if (!missed) panel.scoreFirstTry();
+  showCurrent("#4caf50");
+  panel.say("Dobrze!", "good");
+  allLayer.removeLayer(baseLayers.get(current.id));
+  baseLayers.delete(current.id);
+
+  isLocked = true;
+  const started = round;
+  window.setTimeout(() => {
+    if (round !== started) return;
+    isLocked = false;
+    index += 1;
+    ask();
+  }, 1300);
 }
 
+function revealAnswer() {
+  if (!current || isLocked || panel.isOver() || shown) return;
+  countMistake("#2563eb", "Właściwe miejsce jest zaznaczone na niebiesko.");
+}
+
+function startGame() {
+  const selected = new Set(filterInputs.filter((input) => input.checked).map((input) => input.value));
+  activeData = data.filter((item) => selected.has(item.kind));
+  round += 1;
+  isLocked = false;
+  queue = shuffle(activeData);
+  index = 0;
+  addAllItems(activeData);
+  ask();
+}
+
+// Musi zostać zaznaczony przynajmniej jeden rodzaj obiektów.
 filterInputs.forEach((input) => {
-  input.addEventListener("change", applyFilters);
+  input.addEventListener("change", () => {
+    if (!filterInputs.some((other) => other.checked)) input.checked = true;
+  });
 });
 
-updateScore();
+map.on("click", (event) => handleAnswer(event.latlng));
 addAllItems(activeData);
-nextQuestion();
-updateTopbarHeight();
