@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer-when-downgrade" />
+    <title>Góry i wulkany – Geotraf</title>
+
+    <link rel="stylesheet" href="../vendor/leaflet/leaflet.css?v=20260412" />
+
+    <link rel="stylesheet" href="../style.css?v=4" />
+    <link rel="stylesheet" href="../search.css?v=2" />
+  </head>
+  <body>
+    <nav class="sitebar" aria-label="Geotraf">
+      <a class="sitebar__home" href="../index.html" title="Strona główna">Geotraf</a>
+      <div id="search" class="search"></div>
+    </nav>
+
+    <header class="topbar">
+      <div class="topbar__title">
+        <h1>Quiz: góry i wulkany</h1>
+        <p class="topbar__subtitle">Kliknij punkt na mapie pasujący do nazwy.</p>
+      </div>
+
+      <div class="topbar__controls">
+        <button id="resetBtn" type="button">Restart</button>
+        <button id="modeBtn" type="button" aria-pressed="false">Tryb: Klikaj na mapie</button>
+        <button id="fullscreenBtn" type="button" aria-pressed="false">Powiększ mapę</button>
+      </div>
+
+      <div class="topbar__status">
+        <div id="promptRow" class="prompt">
+          <span id="promptLabel" class="prompt__label">Kliknij na mapie:</span>
+          <strong id="currentName">—</strong>
+        </div>
+
+        <form id="answerForm" class="answer" autocomplete="off" hidden>
+          <label class="answer__label" for="answerInput">Wpisz nazwę:</label>
+          <input id="answerInput" class="answer__input" type="text" inputmode="text" />
+          <button id="answerBtn" type="submit">Sprawdź</button>
+        </form>
+
+        <div class="meta">
+          <span id="progress">0/0</span>
+          <span class="meta__sep">•</span>
+          <span id="score">Punkty: 0</span>
+          <span class="meta__sep">•</span>
+          <span id="feedback" aria-live="polite"></span>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div id="map" class="map" role="application" aria-label="Mapa świata"></div>
+    </main>
+
+    <script src="../search.js?v=1"></script>
+    <script src="../vendor/leaflet/leaflet.js?v=20260412"></script>
+    <script src="./app.js?v=3"></script>
+  </body>
+</html>

@@ -1,0 +1,205 @@
+:root {
+  --bg: #071a2e;
+  --text: #fff;
+  --muted: #b3c2d1;
+  --line: rgba(255, 255, 255, 0.2);
+  --mint: #a0e5cb;
+  --pad: clamp(20px, 5vw, 110px);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  font-family: Outfit, system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+a { color: inherit; text-decoration: none; }
+
+a:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: 3px;
+}
+
+/* Mapa w tle */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: radial-gradient(circle at 35% 30%, #0c2a4a, var(--bg) 70%);
+}
+
+.world {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+img.world { opacity: 0.75; }
+
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(7, 26, 46, 0.72), rgba(7, 26, 46, 0.1) 65%),
+    linear-gradient(0deg, rgba(7, 26, 46, 0.85), transparent 45%);
+}
+
+svg.world { z-index: 1; }
+img.world { transition: opacity 0.25s, filter 0.25s; }
+img.world.is-on { opacity: 1; filter: brightness(1.7); }
+
+.layer {
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.layer.is-on { opacity: 1; }
+
+.layer path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.layer .green { stroke: var(--mint); }
+.layer path.blue { stroke: #6cc8ff; }
+.layer path.red { stroke: #ff8a75; }
+.layer path.fill { fill: var(--mint); }
+.layer g.blue { fill: #6cc8ff; fill-opacity: 0.8; }
+.layer .orange { fill: #ffb27a; }
+
+/* Góra strony */
+.nav {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px var(--pad);
+}
+
+.logo {
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.hero {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 40px clamp(32px, 7vw, 120px);
+  padding: 24px var(--pad) 72px;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(3rem, 7vw, 6rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+.intro__lead {
+  margin: 24px 0 0;
+  font-size: clamp(1.2rem, 2vw, 1.6rem);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.intro__text {
+  max-width: 30em;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1.5;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 32px;
+  padding: 15px 26px;
+  border-radius: 99px;
+  background: var(--mint);
+  color: var(--bg);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.btn:hover { background: #c0f2df; }
+.btn svg { width: 22px; height: 22px; }
+
+/* Panel z quizami */
+.panel {
+  display: grid;
+  gap: 20px;
+  padding: clamp(16px, 2vw, 26px);
+  background: rgba(9, 30, 52, 0.88);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+}
+
+.group__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin-bottom: 8px;
+}
+
+.group h2 { margin: 0; font-size: 1.2rem; font-weight: 700; }
+
+.group__head a {
+  color: var(--mint);
+  font-size: 0.92rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.group__list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.quiz {
+  display: grid;
+  gap: 1px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.quiz:hover { background: rgba(255, 255, 255, 0.16); border-color: var(--mint); }
+.quiz strong { font-size: 1.05rem; font-weight: 600; }
+.quiz span { color: var(--muted); font-size: 0.92rem; }
+
+@media (max-width: 760px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    padding-bottom: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

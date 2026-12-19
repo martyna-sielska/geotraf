@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer-when-downgrade" />
+    <title>Hydrografia – Geotraf</title>
+    <link rel="stylesheet" href="../vendor/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="../style.css?v=4" />
+    <link rel="stylesheet" href="../search.css?v=2" />
+  </head>
+  <body>
+    <nav class="sitebar" aria-label="Geotraf">
+      <a class="sitebar__home" href="../index.html" title="Strona główna">Geotraf</a>
+      <div id="search" class="search"></div>
+    </nav>
+
+    <header class="topbar">
+      <div class="topbar__title">
+        <h1>Quiz: hydrografia</h1>
+        <p class="topbar__subtitle">Kliknij na mapie miejsce pasujące do nazwy (pozycje są przybliżone).</p>
+      </div>
+
+      <div class="topbar__controls">
+        <button id="reset" type="button">Restart</button>
+        <button id="reveal" type="button">Pokaż odpowiedź</button>
+      </div>
+
+      <div class="topbar__status">
+        <div class="filters" role="group" aria-label="Filtruj typy obiektów">
+          <label class="filter"><input type="checkbox" name="kindFilter" value="river" checked /> Rzeki</label>
+          <label class="filter"><input type="checkbox" name="kindFilter" value="lake" checked /> Jeziora</label>
+          <label class="filter"><input type="checkbox" name="kindFilter" value="sea" checked /> Morza</label>
+          <label class="filter"><input type="checkbox" name="kindFilter" value="gulf" checked /> Zatoki</label>
+          <label class="filter"><input type="checkbox" name="kindFilter" value="strait" checked /> Cieśniny</label>
+        </div>
+        <div class="prompt">
+          <span class="prompt__label">Kliknij na mapie:</span>
+          <strong id="question">—</strong>
+        </div>
+        <div class="meta">
+          <span>Wynik: <span id="score">0 / 0</span></span>
+          <span class="meta__sep">•</span>
+          <span id="feedback" aria-live="polite"></span>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div id="map" class="map" role="application" aria-label="Mapa świata"></div>
+    </main>
+
+    <script src="../search.js?v=1"></script>
+    <script src="../vendor/leaflet/leaflet.js"></script>
+    <script src="./rivers.js?v=1"></script>
+    <script src="./data.js?v=4"></script>
+    <script src="./app.js?v=4"></script>
+  </body>
+</html>

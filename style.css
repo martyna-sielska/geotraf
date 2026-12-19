@@ -1,0 +1,320 @@
+:root {
+  --bg: #0b0f14;
+  --panel: #121826;
+  --text: #e6eefc;
+  --muted: #a9b6cf;
+  --border: rgba(255, 255, 255, 0.12);
+  --topbar-h: 120px;
+  --sitebar-h: 62px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 2000;
+  background: linear-gradient(180deg, rgba(18, 24, 38, 0.98), rgba(18, 24, 38, 0.92));
+  border-bottom: 1px solid var(--border);
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px 14px;
+}
+
+.topbar__title h1 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.topbar__subtitle {
+  margin: 4px 0 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.topbar__controls {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+}
+
+button {
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+.topbar__status {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+}
+
+.prompt {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.prompt__label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.answer {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.answer[hidden] {
+  display: none !important;
+}
+
+.prompt[hidden] {
+  display: none !important;
+}
+
+.answer__label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.answer__input {
+  width: 100%;
+  min-width: 180px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 10px;
+  outline: none;
+}
+
+@media (max-width: 560px) {
+  .topbar {
+    grid-template-columns: 1fr;
+  }
+
+  .topbar__controls {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  button {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+
+  #modeBtn {
+    flex: 1 1 100%;
+  }
+
+  .topbar__status {
+    gap: 10px;
+  }
+
+  .answer {
+    grid-template-columns: 1fr;
+  }
+
+  .answer__input {
+    min-width: 0;
+  }
+}
+
+.answer__input:focus {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.meta__sep {
+  opacity: 0.65;
+}
+
+#feedback {
+  color: var(--text);
+}
+
+.map {
+  height: calc(100vh - var(--topbar-h) - var(--sitebar-h));
+  min-height: 420px;
+  width: 100%;
+}
+
+/* Prosty marker (divIcon) */
+.marker-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid rgba(0, 0, 0, 0.55);
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+}
+
+.marker-dot--default {
+  background: rgba(230, 238, 252, 0.9);
+}
+
+.marker-dot--correct {
+  background: rgba(76, 175, 80, 0.95);
+}
+
+.marker-dot--wrong {
+  background: rgba(244, 67, 54, 0.95);
+}
+
+.marker-dot--selected {
+  background: rgba(96, 165, 250, 0.95);
+}
+
+/* Tryb powiększenia mapy (pełny ekran) */
+body.fullscreen .sitebar {
+  display: none;
+}
+
+body.fullscreen .topbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+}
+
+body.fullscreen .content {
+  padding-top: var(--topbar-h);
+}
+
+body.fullscreen .map {
+  height: calc(100vh - var(--topbar-h));
+}
+
+/* Leaflet — dopasowanie do ciemnego tła */
+.leaflet-container {
+  background: #0b0f14;
+}
+
+.leaflet-control-attribution {
+  background: rgba(18, 24, 38, 0.85);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.leaflet-control-zoom a {
+  background: rgba(18, 24, 38, 0.92);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+
+/* Filtry (hydrografia) */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.filter input {
+  margin: 0;
+  accent-color: #60a5fa;
+}
+
+.filters[hidden],
+.filter[hidden],
+.choices[hidden],
+.flag[hidden] {
+  display: none;
+}
+
+/* Wspólny silnik quizów (quiz.js) */
+select {
+  max-width: 100%;
+  border: 1px solid var(--border);
+  background: #1c2434;
+  color: var(--text);
+  padding: 7px 8px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.prompt { flex-wrap: wrap; }
+.prompt:has(.flag:not([hidden])) { align-items: center; }
+
+.flag {
+  height: 64px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.choices {
+  display: flex;
+  gap: 8px;
+}
+
+.choices button { min-width: 110px; }
+
+.map.map--plain { background: #aad3df; }
+
+.arrow {
+  pointer-events: none;
+  color: #5f739c;
+}
+
+.arrow svg {
+  display: block;
+  overflow: visible;
+}
+
+.arrow path { fill: currentColor; }
+
+.leaflet-interactive:focus { outline: none; }

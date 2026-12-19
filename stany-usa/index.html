@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stany USA – Geotraf</title>
+    <link rel="stylesheet" href="../vendor/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="../style.css?v=4" />
+    <link rel="stylesheet" href="../search.css?v=2" />
+  </head>
+  <body>
+    <nav class="sitebar" aria-label="Geotraf">
+      <a class="sitebar__home" href="../index.html" title="Strona główna">Geotraf</a>
+      <div id="search" class="search"></div>
+    </nav>
+
+    <header class="topbar">
+      <div class="topbar__title">
+        <h1>Quiz: stany USA</h1>
+        <p class="topbar__subtitle">50 stanów. Alaska i Hawaje są przesunięte na dół mapy.</p>
+      </div>
+
+      <div class="topbar__controls">
+        <button id="reset" type="button">Restart</button>
+        <button id="reveal" type="button">Pokaż odpowiedź</button>
+      </div>
+
+      <div class="topbar__status">
+        <div class="filters">
+          <label class="filter">Tryb: <select id="mode"></select></label>
+          <label class="filter">Region: <select id="region"></select></label>
+        </div>
+        <div class="prompt">
+          <span id="promptLabel" class="prompt__label"></span>
+          <strong id="currentName"></strong>
+          <img id="flag" class="flag" alt="Flaga do odgadnięcia" hidden />
+        </div>
+        <form id="answerForm" class="answer" autocomplete="off" hidden>
+          <label class="answer__label" for="answerInput">Odpowiedź:</label>
+          <input id="answerInput" class="answer__input" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <button type="submit">Sprawdź</button>
+        </form>
+        <div id="choices" class="choices" hidden></div>
+        <div class="meta">
+          <span id="progress"></span>
+          <span class="meta__sep">•</span>
+          <span id="score"></span>
+          <span class="meta__sep">•</span>
+          <span id="feedback" aria-live="polite"></span>
+        </div>
+      </div>
+    </header>
+
+    <main class="content">
+      <div id="map" class="map map--plain" role="application" aria-label="Mapa USA"></div>
+    </main>
+
+    <script src="../search.js?v=1"></script>
+    <script src="../vendor/leaflet/leaflet.js"></script>
+    <script src="./data.js"></script>
+    <script src="../quiz.js"></script>
+  </body>
+</html>
